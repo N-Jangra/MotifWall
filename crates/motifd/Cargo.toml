@@ -1,0 +1,18 @@
+[package]
+name = "motifd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+default-run = "motifd"
+
+[[bin]]
+name = "motifd"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+ascii-core = { path = "../ascii-core" }
+ascii-media = { path = "../ascii-media" }
+ascii-platform = { path = "../ascii-platform" }
+ascii-render = { path = "../ascii-render" }
+log.workspace = true

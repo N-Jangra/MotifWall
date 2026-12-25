@@ -1,0 +1,6 @@
+{
+  "uuid": "motifwall@local",
+  "name": "MotifWall below desktop icons",
+  "description": "Keeps the MotifWall wallpaper windows underneath the desktop icons.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"]
+}

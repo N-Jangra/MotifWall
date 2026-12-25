@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ascii-core",
+    "crates/ascii-render",
+    "crates/ascii-media",
+    "crates/ascii-platform",
+    "crates/motifd",
+    "crates/motifwall-cli",
+]
+default-members = ["crates/motifd"]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2021"
+license = "MIT"
+[workspace.dependencies]
+anyhow = "1"
+bytemuck = { version = "1", features = ["derive"] }
+fontdue = "0.9"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+log = "0.4"
+raw-window-handle = "0.6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = "22.1"
+smithay-client-toolkit = { version = "0.19.2", default-features = false }
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
+
+# Smaller, faster binaries.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

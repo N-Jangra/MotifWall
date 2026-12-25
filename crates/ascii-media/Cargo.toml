@@ -1,0 +1,12 @@
+[package]
+name = "ascii-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ascii-core = { path = "../ascii-core" }
+image.workspace = true
+log.workspace = true
+serde_json.workspace = true

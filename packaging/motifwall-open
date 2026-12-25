@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts whatever is not running yet, then opens the control page.
+# No effect until the next login after installing, when GNOME finds the extension.
+gnome-extensions enable motifwall@local 2>/dev/null
+# The extra brackets hand the program to the system, so a stopped one does not
+# linger as a child of the browser and look as if it were still running.
+pgrep -x motifd >/dev/null || (setsid motifd >/dev/null 2>&1 &)
+pgrep -f '^motifwall web' >/dev/null || (setsid motifwall web >/dev/null 2>&1 &)
+sleep 1
+url=http://127.0.0.1:7878
+# Chrome names the window after this address: see StartupWMClass in layout.sh.
+# A Chromium browser can show it as an app window, without tabs or address bar.
+for browser in google-chrome chromium chromium-browser brave-browser brave microsoft-edge; do
+    command -v "$browser" >/dev/null && exec "$browser" --app="$url/motifwall" --profile-directory=Default
+done
+exec xdg-open "$url"

@@ -1,0 +1,17 @@
+[package]
+name = "ascii-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ascii-core = { path = "../ascii-core" }
+bytemuck.workspace = true
+fontdue.workspace = true
+log.workspace = true
+raw-window-handle.workspace = true
+wgpu.workspace = true
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
