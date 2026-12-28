@@ -1,6 +1,5 @@
 //! `motifwall` — Sprint 3–5 Fast CLI Controller for `motifd`
 
-mod web;
 
 use anyhow::{anyhow, Result};
 use ascii_core::{
@@ -22,6 +21,7 @@ fn print_help() {
          next [--monitor <NAME>]       Advance playlist with GPU transition\n  \
          prev [--monitor <NAME>]       Previous playlist wallpaper with GPU transition\n  \
          performance <MODE>            balanced | gpu-disk | gpu | cpu-ram | gpu-ram | all\n  \
+         gpu <CHOICE>                  auto | integrated | dedicated\n  \
          preset <NAME> [--monitor <N>] Apply curated Sprint 5 preset:\n      \
              {}\n  \
          playlist [OPTS]               Configure Sprint 4 automatic wallpaper changer\n      \
@@ -65,7 +65,8 @@ fn print_help() {
              --effect <NAME>           none|rain|wave|glitch|shimmer|scan\n      \
              --fps <10..60>            Target video FPS cap\n      \
              --font <FILE|default>     Font for ASCII art\n  \
-         reload | save | stop          Hot-reload, save config.toml, or stop `motifd`\n",
+         reload | save | stop          Hot-reload, save config.toml, or stop `motifd`\n  \
+         backup [on|off|now|list|restore N]  Automatic backups (off at first) and earlier copies\n",
         STYLE_PRESET_NAMES.join(" | ")
     );
 }
@@ -204,6 +205,17 @@ fn build_request(mut args: impl Iterator<Item = String>) -> Result<IpcRequest> {
                     .ok_or_else(|| anyhow!("performance needs balanced|gpu-disk|gpu|cpu-ram|gpu-ram|all"))?,
             })
         }
+        "gpu" => {
+            let usage = "gpu needs auto|integrated|dedicated";
+            let v = args.next().ok_or_else(|| anyhow!(usage))?;
+            Ok(IpcRequest::SetGpu {
+                gpu: ascii_core::drivers::GpuChoice::parse(&v).ok_or_else(|| anyhow!(usage))?,
+            })
+        }
+        "backup" => match args.next().as_deref() {
+            Some(v @ ("on" | "off")) => Ok(IpcRequest::SetBackups { on: v == "on" }),
+            _ => Err(anyhow!("usage: motifwall backup [on | off | now | list | restore NAME]")),
+        },
         "on" | "off" => Ok(IpcRequest::PatchStyle {
             monitor: parse_optional_monitor(&mut args)?,
             patch: StylePatch { enabled: Some(cmd == "on"), ..StylePatch::default() },
@@ -523,6 +535,10 @@ fn build_request(mut args: impl Iterator<Item = String>) -> Result<IpcRequest> {
                             }
                         });
                     }
+                    "--still" => {
+                        let v = args.next().ok_or_else(|| anyhow!("--still needs on|off"))?;
+                        patch.still = Some(parse_bool_flag(&v)?);
+                    }
                     "--render" => {
                         let v = args.next().ok_or_else(|| anyhow!("--render needs ascii|video"))?;
                         patch.plain_video = Some(match v.as_str() {
@@ -540,14 +556,38 @@ fn build_request(mut args: impl Iterator<Item = String>) -> Result<IpcRequest> {
     }
 }
 
+/// `motifwall backup [now | list | restore NAME]`, which works without `motifd`.
+fn backup(args: &[String]) -> Result<()> {
+    use ascii_core::backup;
+    let file = ascii_core::DaemonConfig::default_path();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] | ["now"] => {
+            let made = backup::save(&file, std::time::Duration::ZERO)?;
+            println!("{}", if made { "Settings backed up" } else { "Already backed up" });
+        }
+        ["list"] => {
+            for b in backup::list(&file) {
+                let minutes = std::time::UNIX_EPOCH.elapsed()?.as_secs().saturating_sub(b.taken) / 60;
+                println!("{}  {minutes} min ago", b.name);
+            }
+        }
+        ["restore", name] => {
+            backup::restore(&file, name)?;
+            // A daemon that is not running reads the file when it starts.
+            let _ = IpcClient::send(&IpcRequest::ReloadConfig);
+            println!("Settings restored");
+        }
+        _ => return Err(anyhow!("usage: motifwall backup [now | list | restore NAME]")),
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
-    let mut args = std::env::args().skip(1).peekable();
-    if args.peek().is_some_and(|a| a == "web") {
-        let port = match args.nth(1) {
-            Some(p) => p.parse()?,
-            None => 7878,
-        };
-        return web::serve(port);
+    let args = std::env::args().skip(1).peekable();
+    // `backup on` and `off` change a setting, which `motifd` holds.
+    let mut ahead = std::env::args().skip(1);
+    if ahead.next().is_some_and(|a| a == "backup") && !ahead.next().is_some_and(|a| a == "on" || a == "off") {
+        return backup(&args.skip(1).collect::<Vec<_>>());
     }
     let req = build_request(args)?;
     let resp = IpcClient::send(&req)?;

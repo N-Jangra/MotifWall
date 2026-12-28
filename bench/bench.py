@@ -17,7 +17,7 @@ SECONDS = int(os.environ.get("BENCH_SECONDS", "15"))
 
 
 def cli(*args, port=None):
-    env = dict(os.environ, MOTIFWALL_PORT=str(port)) if port else os.environ
+    env = dict(os.environ, MOTIFWALL_SOCKET=f"/tmp/motifwall-bench-{port}.sock") if port else os.environ
     return subprocess.run([CLI, *args], env=env, capture_output=True, text=True)
 
 
@@ -106,7 +106,7 @@ def main():
         results["idle (wallpaper paused)"] = {"gpu_total_percent": g[0], "gpu_power_w": g[3], "gpu_clock_mhz": g[4]} if g else {}
         for name, args in cases:
             with tempfile.TemporaryDirectory() as tmp:
-                env = dict(os.environ, MOTIFWALL_PORT=str(port))
+                env = dict(os.environ, MOTIFWALL_SOCKET=f"/tmp/motifwall-bench-{port}.sock")
                 daemon = subprocess.Popen([MOTIFD, "--config", f"{tmp}/config.toml"], env=env,
                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
