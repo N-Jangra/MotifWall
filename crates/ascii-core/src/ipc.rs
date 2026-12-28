@@ -1,11 +1,12 @@
 //! Cross-platform Local IPC between `motifd` (daemon) and `motifwall` (CLI / future UI).
-//!   - Linux   : Unix Domain Socket (`$XDG_RUNTIME_DIR/motifwall.sock` or `/tmp/motifwall.sock`)
+//!   - Linux   : Unix socket `$XDG_RUNTIME_DIR/motifwall.sock`, for this user only
 //!   - Windows : Localhost loopback IPC (`127.0.0.1:47821`)
 //! Wire format: newline-delimited JSON (`IpcRequest` -> `IpcResponse`).
 
 use crate::config::{
     BatteryPolicy, LayoutMode, MediaSourceSpec, PauseRule, TransitionStyle,
 };
+use crate::drivers::GpuChoice;
 use crate::{Effect, Performance, AsciiSettings, ColorMode, FitMode, RampPreset, PALETTES};
 use anyhow::{Context, Result};
 use crate::config::PlaylistConfig;
@@ -30,6 +31,8 @@ pub struct StylePatch {
     pub fps_cap: Option<u32>,
     pub effect: Option<Effect>,
     pub plain_video: Option<bool>,
+    #[serde(default)]
+    pub still: Option<bool>,
     pub enabled: Option<bool>,
     /// A font file for ASCII art; empty for the system's monospace font.
     #[serde(default)]
@@ -87,6 +90,9 @@ impl StylePatch {
         }
         if let Some(v) = self.enabled {
             target.enabled = v;
+        }
+        if let Some(v) = self.still {
+            target.still = v;
         }
         if let Some(v) = self.plain_video {
             target.plain_video = v;
@@ -172,6 +178,12 @@ pub enum IpcRequest {
     SetPerformance {
         mode: Performance,
     },
+    SetGpu {
+        gpu: GpuChoice,
+    },
+    SetBackups {
+        on: bool,
+    },
     ProxyStatus,
     ClearProxyCache,
     /// Frame rates and decoders, for the resources page.
@@ -254,6 +266,10 @@ pub struct DaemonStatus {
     pub transition_secs: f32,
     pub pause_on_maximized: bool,
     pub performance: Performance,
+    #[serde(default)]
+    pub gpu: GpuChoice,
+    #[serde(default)]
+    pub backups: bool,
     pub config_path: String,
     pub active_decoders: usize,
     pub proxy: ProxyStats,
@@ -271,7 +287,21 @@ pub enum IpcResponse {
     Error { message: String },
 }
 
-/// `MOTIFWALL_PORT` lets a second daemon (the benchmark) run alongside.
+/// Where `motifd` listens: a socket only this user can open. `MOTIFWALL_SOCKET`
+/// lets a second daemon (the benchmark) run alongside.
+#[cfg(unix)]
+fn ipc_addr() -> String {
+    let set = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    set("MOTIFWALL_SOCKET")
+        .or_else(|| set("XDG_RUNTIME_DIR").map(|d| d.join("motifwall.sock")))
+        // Not /tmp, where another user could take the name first.
+        .unwrap_or_else(|| set("HOME").unwrap_or_default().join(".cache/motifwall/motifd.sock"))
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Windows has no such socket here, so the loopback network is used.
+#[cfg(not(unix))]
 fn ipc_addr() -> String {
     let port = std::env::var("MOTIFWALL_PORT").ok().and_then(|p| p.parse().ok());
     format!("127.0.0.1:{}", port.unwrap_or(47821u16))
@@ -281,13 +311,47 @@ pub fn ipc_endpoint_label() -> String {
     ipc_addr()
 }
 
+#[cfg(unix)]
+type Listener = std::os::unix::net::UnixListener;
+#[cfg(unix)]
+type Stream = std::os::unix::net::UnixStream;
+#[cfg(not(unix))]
+type Listener = std::net::TcpListener;
+#[cfg(not(unix))]
+type Stream = std::net::TcpStream;
+
+#[cfg(unix)]
+fn listen(address: &str) -> std::io::Result<Listener> {
+    use std::io::{Error, ErrorKind};
+    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+    let path = std::path::Path::new(address);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // A socket nobody answers was left by a daemon that was killed.
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) {
+        if Stream::connect(path).is_ok() {
+            return Err(Error::new(ErrorKind::AddrInUse, "motifd is already running"));
+        }
+        std::fs::remove_file(path)?;
+    }
+    let listener = Listener::bind(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    Ok(listener)
+}
+
+#[cfg(not(unix))]
+fn listen(address: &str) -> std::io::Result<Listener> {
+    Listener::bind(address)
+}
+
 pub struct IpcServer {
-    listener: std::net::TcpListener,
+    listener: Listener,
 }
 
 impl IpcServer {
     pub fn bind() -> Result<Self> {
-        let listener = std::net::TcpListener::bind(ipc_addr())
+        let listener = listen(&ipc_addr())
             .with_context(|| format!("could not bind local IPC at {}", ipc_addr()))?;
         listener.set_nonblocking(true)?;
         Ok(Self { listener })
@@ -326,7 +390,7 @@ pub struct IpcClient;
 
 impl IpcClient {
     pub fn send(request: &IpcRequest) -> Result<IpcResponse> {
-        let mut stream = std::net::TcpStream::connect(ipc_addr())
+        let mut stream = Stream::connect(ipc_addr())
             .with_context(|| format!("could not connect to motifd IPC at {}", ipc_addr()))?;
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
         let mut payload = serde_json::to_vec(request)?;
@@ -335,5 +399,24 @@ impl IpcClient {
         let mut response = String::new();
         BufReader::new(stream).read_line(&mut response)?;
         serde_json::from_str(&response).context("invalid response from motifd")
+    }
+}
+
+#[cfg(all(test, unix))]
+mod socket_tests {
+    use super::{listen, Stream};
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_socket_is_private_single_and_replaced_when_stale() {
+        let path = std::env::temp_dir().join(format!("motifwall-sock-{}", std::process::id()));
+        let address = path.to_str().unwrap();
+        let first = listen(address).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(listen(address).is_err(), "a second daemon must not take over");
+        assert!(Stream::connect(&path).is_ok());
+        drop(first);
+        assert!(listen(address).is_ok());
+        std::fs::remove_file(path).unwrap();
     }
 }
