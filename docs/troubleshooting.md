@@ -10,7 +10,7 @@
 | `motifd is already running` | Stop the other one first: `motifwall stop` |
 | A file does not play | Run `motifd` in a terminal; `ffmpeg` errors appear there |
 | Picture is unreadable or washed out | **Customize → Reset to defaults** |
-| Settings changed by mistake | **Settings → Backups → Restore** |
+| Settings changed by mistake | **Settings → Backups → Restore**, if backups were switched on there beforehand |
 | Stretched wallpaper is cut off at the top and bottom | Expected with **Fill**; choose **Customize → Fit to screen → Fit** |
 | The app menu shows an old icon | Log out and back in |
 | "Wayland layer-shell unavailable" | Expected on GNOME |

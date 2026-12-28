@@ -9,7 +9,7 @@ terminal ───────> motifwall ──────┴─ JSON over a p
 
 | Part | Role |
 |---|---|
-| `motifd` | Draws the ASCII art on the GPU (integrated graphics if present; `MOTIFWALL_GPU=discrete` overrides), starts the renderer only when needed, saves settings |
+| `motifd` | Draws the ASCII art on the GPU (integrated graphics if present; the **Graphics card** setting or `MOTIFWALL_GPU=discrete` overrides), starts the renderer only when needed, saves settings |
 | `mpv` | Plays original video straight into the wallpaper window |
 | `motifwall` | Command line |
 | `motifwall-gui` | The settings window (GTK) |
@@ -46,7 +46,7 @@ A web page usually costs more CPU than a video. Needs `python3-gi` and
 ## Files
 
 - Settings: `~/.config/motifwall/config.toml` (JSON inside, despite the name)
-- Settings backups: `~/.config/motifwall/backups/`
+- Settings backups: `~/.config/motifwall/backups/` (off by default, last five kept)
 - Favourites, theme and last folder of the window: `~/.config/motifwall/favourites`, `gui-theme`, `gui-folder`
 - Playlist position: `~/.config/motifwall/playlist-state.json`. A restart continues with the same wallpaper, order and time left (to within a minute). Delete it to start over
 - Saved ASCII frames: `~/.cache/motifwall/proxies/`

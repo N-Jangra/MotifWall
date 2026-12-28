@@ -28,7 +28,7 @@ Running from source (`make run`, `make gui`) or `make install` does not add it t
 
 ## The settings window
 
-Pages are listed on the left, with **Pause / Resume** and **Light/Dark** below them. At the top, pick **All screens** or one screen; changes apply to that choice, and the **Wallpaper** switch turns it on or off. The theme follows your system until you pick one.
+Pages are listed on the left, with **Pause / Resume** and **Light/Dark** below them. At the top, pick one screen or **All screens** (screens that are on come first); changes apply to that choice, and the **Wallpaper** switch turns it on or off. The theme follows your system until you pick one.
 
 | Page | What it does |
 |---|---|
@@ -37,7 +37,7 @@ Pages are listed on the left, with **Pause / Resume** and **Light/Dark** below t
 | Customize | Original video or ASCII art, then only that mode's options; **Still picture** and fit |
 | Playlist | Change wallpapers on a timer, with transitions. **Never** leaves changing to **Next** and **Previous** (`--interval 0`) |
 | Resources | Live CPU, RAM, GPU, video memory, decoding, encoding and frames per second, overall and per screen |
-| Settings | Resource use, frame rate, pausing behind windows, backups, clearing the cache, demo pattern |
+| Settings | Resource use, graphics card, frame rate, pausing behind windows, backups, clearing the cache, demo pattern |
 
 **Choose folder…** opens the desktop's folder window. You can also type a path and press Enter, or go up and into subfolders.
 
@@ -93,6 +93,7 @@ motifwall style --render video          # the video or picture itself
 motifwall style --render ascii
 motifwall style --effect rain           # none, rain, wave, glitch, shimmer, scan
 motifwall performance gpu-ram           # balanced, gpu-disk, gpu, cpu-ram, gpu-ram, all
+motifwall gpu dedicated                # auto, integrated, dedicated
 ```
 
 Pictures work like videos; animated themes also move on them. See [performance](performance.md).

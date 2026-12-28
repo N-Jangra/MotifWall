@@ -36,10 +36,10 @@ More in [examples](examples/README.md).
 - **ASCII art** with themes (Matrix rain, wave, glitch and more), colour schemes and character sets
 - **Per screen:** a different wallpaper on each, any screen on or off, or one stretched across all
 - **Playlist:** change wallpapers on a timer, with transitions on ASCII art and stretched screens
-- **Light on resources:** pauses covered screens (GNOME), saves ASCII frames so clips are decoded once, can show a still frame, and draws on integrated graphics when there is one
+- **Light on resources:** pauses covered screens (GNOME), saves ASCII frames so clips are decoded once, can show a still frame, and draws on integrated graphics when there is one, or on the card you choose
 - **Settings window** (GTK) with light and dark mode, favourites, and a command line
 - **Top bar menu** (GNOME): pause, next, previous, settings
-- **Settings backups**, restored from the window or with `motifwall backup`
+- **Settings backups** (off until you switch them on; the last five are kept), restored from the window or with `motifwall backup`
 
 ## Requirements
 
@@ -133,7 +133,7 @@ If you installed from source with `make install` or `make extension`, run `make 
 
 ## How to use
 
-The sidebar holds the pages, **Pause / Resume** and the light or dark theme. Above each page, pick **All screens** or one screen; what you change applies to that choice. The **Wallpaper** switch beside it turns that choice on or off.
+The sidebar holds the pages, **Pause / Resume** and the light or dark theme. Above each page, pick one screen or **All screens** (screens that are on come first); what you change applies to that choice. The **Wallpaper** switch beside it turns that choice on or off.
 
 | Page | What you do there |
 |---|---|
@@ -142,7 +142,7 @@ The sidebar holds the pages, **Pause / Resume** and the light or dark theme. Abo
 | **Customize** | **Original video** (looks, colour, effects, speed, fit) or **ASCII art** (theme, colour, characters). **Still picture** shows one frame. **Reset to defaults** undoes your changes |
 | **Playlist** | Change wallpapers on a timer, shuffled or not, with day and night folders. Transitions show in ASCII art, not on original video |
 | **Resources** | Processor, memory and graphics use, overall, per screen and per process |
-| **Settings** | Resource use mode, frame rate, pausing behind windows, settings backups, clearing the cache and a test pattern |
+| **Settings** | Resource use mode, frame rate, pausing behind windows, graphics card (integrated or dedicated), settings backups, clearing the cache and a test pattern |
 
 The same things work from a terminal:
 
