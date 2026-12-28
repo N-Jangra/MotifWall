@@ -20,13 +20,16 @@ const MAX_TEXTURE: u32 = 8192;
 pub struct SourceOptions {
     pub fps: u32,
     pub plain: bool,
+    /// Only the first picture of a video.
+    pub still: bool,
     pub performance: ascii_core::Performance,
 }
 
 impl SourceOptions {
     /// Identifies one decoder: screens with equal keys share it.
     pub fn key(&self, source: &str) -> String {
-        format!("{source}|{}|{}|{}", self.fps, self.plain, self.performance.label())
+        let still = if self.still { "|still" } else { "" };
+        format!("{source}|{}|{}|{}{still}", self.fps, self.plain, self.performance.label())
     }
 }
 use std::collections::{HashMap, HashSet};
@@ -47,6 +50,8 @@ struct SourceEntry {
     frame: VideoFrame,
     tick: u32,
     video: Option<VideoStream>,
+    /// How to start the video again after `suspend`.
+    reopen: Option<(PathBuf, Decode)>,
     /// Last time a video frame was handed to the renderer.
     shown: Instant,
 }
@@ -65,7 +70,16 @@ impl MediaPool {
         let cache_dir = proxy.filter(|c| c.enabled && !options.plain && options.performance.saves_frames()).map(|c| c.resolved_cache_dir());
         let decode = Decode { fps: options.fps.clamp(5, 60), width, mode: options.performance, cache_dir };
         let mut video = None;
-        let (label, is_static, frame) = if let Some(path) = path.filter(|p| video::is_video(p)) {
+        let mut reopen = None;
+        let (label, is_static, frame) = if let Some(path) = path.filter(|p| options.still && video::is_video(p)) {
+            let mut img = image::load_from_memory(&video::one_frame(path, width)?)?.to_rgba8();
+            if img.width() > width {
+                img = image::imageops::thumbnail(&img, width, (img.height() * width / img.width()).max(1));
+            }
+            let (width, height) = img.dimensions();
+            (path.display().to_string(), true, VideoFrame { width, height, rgba: img.into_raw().into() })
+        } else if let Some(path) = path.filter(|p| video::is_video(p)) {
+            reopen = Some((path.to_path_buf(), decode.clone()));
             let (stream, first) = VideoStream::open(path, decode)?;
             video = Some(stream);
             (path.display().to_string(), false, first)
@@ -87,7 +101,7 @@ impl MediaPool {
             ("procedural-demo".to_string(), false, Self::demo_frame(width, height, 0))
         };
         info!("Opened media source [{key}] -> {label}");
-        self.sources.insert(key.to_string(), SourceEntry { label, is_static, frame, tick: 0, video, shown: Instant::now() });
+        self.sources.insert(key.to_string(), SourceEntry { label, is_static, frame, tick: 0, video, reopen, shown: Instant::now() });
         Ok(())
     }
 
@@ -105,8 +119,36 @@ impl MediaPool {
     pub fn is_static(&self, key: &str) -> bool { self.sources.get(key).map(|s| s.is_static).unwrap_or(true) }
     pub fn active_decoder_count(&self) -> usize { self.sources.len() }
     pub fn retain_only(&mut self, keys: &HashSet<String>) { self.sources.retain(|k, _| keys.contains(k)); }
+    /// Stops the decoder of a video nobody can see, keeping its last picture.
+    /// The next unpaused `poll_source` starts it again, from the beginning.
+    pub fn suspend(&mut self, key: &str) {
+        if let Some(source) = self.sources.get_mut(key) {
+            if source.video.take().is_some() {
+                info!("Released the decoder of [{key}]");
+            }
+        }
+    }
+
     pub fn poll_source(&mut self, key: &str, paused: bool, fps: Option<u32>) -> bool {
         let Some(source) = self.sources.get_mut(key) else { return false; };
+        if !paused && source.video.is_none() {
+            if let Some((path, decode)) = source.reopen.clone() {
+                match VideoStream::open(&path, decode) {
+                    Ok((stream, first)) => {
+                        source.video = Some(stream);
+                        source.frame = first;
+                        source.shown = Instant::now();
+                        return true;
+                    }
+                    Err(e) => {
+                        // Left as a still, rather than trying on every tick.
+                        log::warn!("{e:#}");
+                        source.reopen = None;
+                        source.is_static = true;
+                    }
+                }
+            }
+        }
         if let Some(video) = &source.video {
             video.set_paused(paused);
             if paused { return false; }
@@ -152,7 +194,7 @@ fn cache_files(dir: &Path) -> Vec<PathBuf> {
 
 #[cfg(test)]
 fn options(fps: u32) -> SourceOptions {
-    SourceOptions { fps, plain: false, performance: Default::default() }
+    SourceOptions { fps, plain: false, still: false, performance: Default::default() }
 }
 
 #[cfg(test)]
@@ -222,6 +264,30 @@ mod tests {
         pool.ensure_source("p", Some(&photo), options(10), None).unwrap();
         assert_eq!(pool.latest_frame("p").unwrap().width, 480);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn stills_and_suspended_videos_hold_no_decoder() {
+        let path = std::env::temp_dir().join(format!("motifwall-still-{}.mp4", std::process::id()));
+        assert!(Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=10:duration=0.5"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        let mut pool = MediaPool::new();
+        pool.ensure_source("s", Some(&path), SourceOptions { still: true, ..options(10) }, None).unwrap();
+        assert!(pool.is_static("s"));
+        assert_eq!(pool.latest_frame("s").unwrap().width, 480);
+
+        pool.ensure_source("v", Some(&path), options(10), None).unwrap();
+        pool.suspend("v");
+        assert!(pool.sources["v"].video.is_none());
+        assert!(!pool.poll_source("v", true, None));
+        assert!(pool.sources["v"].video.is_none());
+        assert!(pool.poll_source("v", false, None));
+        assert!(pool.sources["v"].video.is_some());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

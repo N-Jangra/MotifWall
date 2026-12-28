@@ -53,6 +53,27 @@ pub(crate) struct VideoStream {
     latest: Arc<Mutex<Option<VideoFrame>>>,
     paused: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
+    /// The player thread and the saved frames it reads, to let go of both.
+    saved: Option<(thread::JoinHandle<()>, PathBuf)>,
+}
+
+/// One picture from a video, as PNG, no wider than `width`.
+pub(crate) fn one_frame(path: &Path, width: u32) -> Result<Vec<u8>> {
+    // Videos often start black, so one second in is tried first.
+    for seek in ["1", "0"] {
+        let out = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-nostdin", "-ss", seek, "-i"])
+            .arg(path)
+            .args(["-map", "0:v:0", "-frames:v", "1", "-vf"])
+            .arg(format!("scale=min(iw\\,{width}):-2"))
+            .args(["-f", "image2pipe", "-c:v", "png", "-"])
+            .output()
+            .context("starting ffmpeg (is it installed?)")?;
+        if !out.stdout.is_empty() {
+            return Ok(out.stdout);
+        }
+    }
+    Err(anyhow!("ffmpeg produced no video frame from {}", path.display()))
 }
 
 /// The file's own frame rate, rounded up. `None` if `ffprobe` cannot tell.
@@ -77,7 +98,9 @@ fn spawn_ffmpeg(path: &Path, decode: &Decode, looping: bool) -> Result<(Child, C
     command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
     if decode.mode.gpu_decodes() {
         // Falls back to the CPU when the file or driver cannot do it.
-        command.args(["-hwaccel", "auto"]);
+        // "auto" would pick NVIDIA's decoder even when told to stay off that card.
+        let integrated = ascii_core::drivers::gpu_choice() == ascii_core::drivers::GpuChoice::Integrated;
+        command.args(["-hwaccel", if integrated && ascii_core::drivers::hybrid() { "vaapi" } else { "auto" }]);
     }
     if looping && !decode.mode.gpu_decodes() {
         // Every decoder thread keeps frames of its own, and two are ample for
@@ -128,11 +151,12 @@ impl VideoStream {
         let paused = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
         let (first_tx, first_rx) = mpsc::channel();
-        let stream = Self {
+        let mut stream = Self {
             child: child.clone(),
             latest: latest.clone(),
             paused: paused.clone(),
             stop: stop.clone(),
+            saved: None,
         };
         let mut player = Player {
             path: path.to_path_buf(),
@@ -144,12 +168,14 @@ impl VideoStream {
             first_tx: Some(first_tx),
             due: Instant::now(),
         };
-        thread::spawn(move || match (stdout, saved) {
+        let kept = saved.clone();
+        let thread = thread::spawn(move || match (stdout, saved) {
             (None, Some(file)) => player.replay(&file),
             (Some(stdout), Some(file)) => player.record(stdout, &file),
             (Some(stdout), None) => player.run(stdout, ram),
             (None, None) => {}
         });
+        stream.saved = kept.map(|file| (thread, file));
 
         // Dropping `stream` on error kills ffmpeg.
         let first = first_rx
@@ -176,8 +202,28 @@ impl Drop for VideoStream {
                 let _ = child.wait();
             }
         }
+        // Waits at most one frame time. Only then is nothing reading the file.
+        if let Some((thread, file)) = self.saved.take() {
+            let _ = thread.join();
+            forget(&file);
+        }
     }
 }
+
+/// Asks the OS to drop a file from its page cache, which would otherwise hold
+/// a whole clip in RAM long after it stopped playing.
+#[cfg(target_os = "linux")]
+fn forget(file: &Path) {
+    use std::os::fd::AsRawFd;
+    let Ok(file) = File::open(file) else { return };
+    // Pages not yet on disk cannot be dropped.
+    let _ = file.sync_data();
+    // SAFETY: the descriptor is open for the whole call, which touches no memory of ours.
+    unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+}
+
+#[cfg(not(target_os = "linux"))]
+fn forget(_: &Path) {}
 
 /// The background thread that hands out frames at playback speed.
 struct Player {
