@@ -1,5 +1,6 @@
 //! Persistent multi-monitor daemon configuration (`config.toml`) for Sprints 3, 4 & 5.
 
+use crate::drivers::GpuChoice;
 use crate::AsciiSettings;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -447,6 +448,11 @@ pub struct DaemonConfig {
     #[serde(default)]
     pub performance: Performance,
     #[serde(default)]
+    pub gpu: GpuChoice,
+    /// Keep a copy of the old settings when they are changed.
+    #[serde(default)]
+    pub backups: bool,
+    #[serde(default)]
     pub layout: LayoutMode,
     #[serde(default)]
     pub shared_source: MediaSourceSpec,
@@ -468,6 +474,8 @@ impl Default for DaemonConfig {
     fn default() -> Self {
         Self {
             performance: Performance::default(),
+            gpu: GpuChoice::default(),
+            backups: false,
             layout: LayoutMode::Clone,
             shared_source: MediaSourceSpec::Procedural,
             shared_settings: AsciiSettings::default(),

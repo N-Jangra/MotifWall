@@ -4,7 +4,7 @@
 set -eu
 umask 022
 cd "$(dirname "$0")/.."
-cargo build --release -p motifd -p motifwall-cli
+cargo build --release -p motifd -p motifwall-cli -p motifwall-gui
 bin=target/release
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 work=$(mktemp -d)
@@ -19,9 +19,9 @@ cat > "$work/motifwall.spec" <<EOF
 Name: motifwall
 Version: $version
 Release: 1
-Summary: Live wallpaper with ASCII art and a local web control page
+Summary: Live wallpaper with ASCII art and a settings window
 License: MIT
-Requires: libxcb, vulkan-loader, mpv, fontconfig, dejavu-sans-mono-fonts, zenity, xdg-utils, procps-ng, python3-gobject, webkit2gtk4.1
+Requires: gtk4, libxcb, vulkan-loader, mpv, fontconfig, dejavu-sans-mono-fonts, xdg-utils, procps-ng, python3-gobject, webkit2gtk4.1
 # ffmpeg-free is preinstalled on Fedora; RPM Fusion's ffmpeg also satisfies this.
 Requires: /usr/bin/ffmpeg
 Recommends: mesa-vulkan-drivers
@@ -37,14 +37,12 @@ cp -a "$root/." "%{buildroot}/"
 %files
 /usr/bin/motifd
 /usr/bin/motifwall
+/usr/bin/motifwall-gui
 /usr/bin/motifwall-open
 /usr/share/gnome-shell/extensions/motifwall@local
 /usr/share/applications/motifwall.desktop
-/usr/share/applications/brave-127.0.0.1__motifwall-Default.desktop
-/usr/share/applications/msedge-127.0.0.1__motifwall-Default.desktop
 /usr/share/icons/hicolor/scalable/apps/motifwall.svg
 %config(noreplace) /etc/xdg/autostart/motifwall-daemon.desktop
-%config(noreplace) /etc/xdg/autostart/motifwall-web.desktop
 EOF
 # Binaries are already stripped, so there is no debug package to split off.
 rpmbuild -bb --define "_topdir $work/rpm" --define "_rpmdir $work/out" \

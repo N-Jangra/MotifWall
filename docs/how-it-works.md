@@ -1,17 +1,18 @@
 # How it works
 
 ```
-browser ──HTTP──> motifwall web ──┐
-terminal ───────> motifwall ──────┴─ JSON over 127.0.0.1:47821 ──> motifd ──> one window per screen
+window ──────────> motifwall-gui ──┐
+terminal ───────> motifwall ──────┴─ JSON over a private socket ──> motifd ──> one window per screen
                                                                     │
                               GNOME extension ── covered screens ───┘
 ```
 
 | Part | Role |
 |---|---|
-| `motifd` | Draws the ASCII art on the GPU (the renderer starts only when needed), saves settings |
+| `motifd` | Draws the ASCII art on the GPU (integrated graphics if present; the **Graphics card** setting or `MOTIFWALL_GPU=discrete` overrides), starts the renderer only when needed, saves settings |
 | `mpv` | Plays original video straight into the wallpaper window |
-| `motifwall` | Command line, and `motifwall web` for the control page |
+| `motifwall` | Command line |
+| `motifwall-gui` | The settings window (GTK) |
 | GNOME extension | Keeps the wallpaper below the icons; writes covered screens to `$XDG_RUNTIME_DIR/motifwall-covered` |
 | `crates/ascii-core` | Settings and messages |
 | `crates/ascii-media` | `ffmpeg` decoding and cached copies |
@@ -27,7 +28,7 @@ terminal ───────> motifwall ──────┴─ JSON over 127
 | ASCII art | `motifd` |
 | Anything stretched across screens | `motifd` |
 
-The control page asks `zenity` for the folder window and `ffmpeg` for thumbnails. The app icon is `packaging/motifwall.svg`.
+The settings window asks `ffmpeg` for thumbnails, and does everything else through the `motifwall` command. The app icon is `packaging/motifwall.svg`.
 
 ## Web pages
 
@@ -45,6 +46,8 @@ A web page usually costs more CPU than a video. Needs `python3-gi` and
 ## Files
 
 - Settings: `~/.config/motifwall/config.toml` (JSON inside, despite the name)
+- Settings backups: `~/.config/motifwall/backups/` (off by default, last five kept)
+- Favourites, theme and last folder of the window: `~/.config/motifwall/favourites`, `gui-theme`, `gui-folder`
 - Playlist position: `~/.config/motifwall/playlist-state.json`. A restart continues with the same wallpaper, order and time left (to within a minute). Delete it to start over
 - Saved ASCII frames: `~/.cache/motifwall/proxies/`
 - Thumbnails: `~/.cache/motifwall/thumbs/`
@@ -55,4 +58,4 @@ See [performance](performance.md).
 
 ## Security
 
-The control page listens on this computer only and rejects requests from other websites. Neither port has a password, so other users logged in to the same computer can control the wallpaper.
+On Linux the engine is reached through `$XDG_RUNTIME_DIR/motifwall.sock`, which only your user can open. It does not listen on the network. `MOTIFWALL_SOCKET` puts the socket elsewhere. Windows uses a local port instead, see [other systems](platforms.md).

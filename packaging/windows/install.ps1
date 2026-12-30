@@ -11,13 +11,13 @@ Get-Process motifd, motifwall -ErrorAction SilentlyContinue | Stop-Process
 Copy-Item "$PSScriptRoot\*.exe", "$PSScriptRoot\start.ps1", "$PSScriptRoot\uninstall.ps1" $dir -Force
 
 $shell = New-Object -ComObject WScript.Shell
-function Shortcut($folder, $extra) {
+function Shortcut($folder) {
     $link = $shell.CreateShortcut("$([Environment]::GetFolderPath($folder))\MotifWall.lnk")
     $link.TargetPath = 'powershell.exe'
-    $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\start.ps1`" $extra"
+    $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dir\start.ps1`""
     $link.IconLocation = "$dir\motifwall.exe"
     $link.Save()
 }
-Shortcut 'Programs' ''
-Shortcut 'Startup' '-Background'
+Shortcut 'Programs'
+Shortcut 'Startup'
 & "$dir\start.ps1"

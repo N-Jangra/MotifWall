@@ -20,11 +20,7 @@ Captured from MotifWall running on Ubuntu GNOME, with live wallpaper clips downl
 
 ![ASCII art, Matrix colour and Katakana](wallpaper-ascii-matrix.webp)
 
-# Control page
-
-## Now showing
-
-![Now showing](now.png)
+# Settings window
 
 ## Library
 

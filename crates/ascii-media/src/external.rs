@@ -2,6 +2,7 @@
 //! so frames never pass through this process. Web pages are drawn the same way,
 //! by WebKit.
 
+use ascii_core::drivers::GpuChoice;
 use anyhow::{Context, Result};
 use crate::shader;
 use crate::video::is_web;
@@ -42,6 +43,7 @@ fn light(spec: &ExternalSpec) -> bool {
         && spec.plain
         && matches!(spec.performance, Performance::Balanced | Performance::GpuDisk | Performance::Gpu)
         && Path::new("/proc/driver/nvidia").exists()
+        && !(ascii_core::drivers::gpu_choice() == GpuChoice::Integrated && ascii_core::drivers::hybrid())
         && crate::video::is_video(&spec.path)
 }
 
@@ -74,7 +76,8 @@ fn start_web(spec: &ExternalSpec) -> Result<Child> {
         .arg("--")
         .arg(&spec.path)
         .stdin(Stdio::null())
-        .stdout(Stdio::null());
+        .stdout(Stdio::null())
+        .envs(ascii_core::drivers::offload_env().iter().copied());
     // Its own group, so that pausing and stopping reach all of it.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
@@ -100,10 +103,11 @@ impl ExternalPlayer {
         let rate = crate::video::is_video(&spec.path)
             .then(|| format!("--vf=lavfi=[fps='min({},source_fps)']", spec.fps));
         // Only the driver for this computer's card: about 70 MB less per screen.
-        let drivers = ascii_core::drivers::vulkan_drivers()
+        let drivers = ascii_core::drivers::player_drivers()
             .filter(|_| std::env::var_os(ascii_core::drivers::DRIVERS).is_none());
         let child = Command::new("mpv")
             .envs(drivers.map(|names| (ascii_core::drivers::DRIVERS, names)))
+            .envs(ascii_core::drivers::offload_env().iter().copied())
             // Under Wayland mpv would open its own window and ignore `--wid`.
             // (Elsewhere the variable is simply not set.)
             .env_remove("WAYLAND_DISPLAY")

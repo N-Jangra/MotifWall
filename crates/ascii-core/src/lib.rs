@@ -3,6 +3,7 @@
 //! playlist scheduler (`playlist`), multi-monitor daemon state (`config`),
 //! and cross-platform local IPC protocol (`ipc`).
 
+pub mod backup;
 pub mod config;
 pub mod drivers;
 pub mod filters;
@@ -270,6 +271,9 @@ pub struct AsciiSettings {
     /// Show the video or picture itself instead of ASCII art.
     #[serde(default)]
     pub plain_video: bool,
+    /// One frame of a video, shown as a picture: nothing is decoded after it.
+    #[serde(default)]
+    pub still: bool,
     /// Off leaves the normal desktop wallpaper on this screen.
     #[serde(default = "default_enabled")]
     pub enabled: bool,
@@ -307,6 +311,7 @@ impl Default for AsciiSettings {
             fps_cap: 30,
             effect: Effect::None,
             plain_video: false,
+            still: false,
             enabled: true,
             filters: Filters::default(),
         }

@@ -13,17 +13,17 @@ A live wallpaper for Linux. It plays your videos, GIFs and pictures behind the d
 </table>
 
 <table>
-<tr><th width="50%">Now showing</th><th width="50%">Customize</th></tr>
+<tr><th width="50%">Library</th><th width="50%">Customize</th></tr>
 <tr>
-<td width="50%"><img src="examples/now.png" alt="Now showing page" width="100%"></td>
+<td width="50%"><img src="examples/library.png" alt="Library page" width="100%"></td>
 <td width="50%"><img src="examples/customize.png" alt="Customize page" width="100%"></td>
 </tr>
 </table>
 
 <table>
-<tr><th width="50%">Library</th><th width="50%">Resources</th></tr>
+<tr><th width="50%">Settings</th><th width="50%">Resources</th></tr>
 <tr>
-<td width="50%"><img src="examples/library.png" alt="Library page" width="100%"></td>
+<td width="50%"><img src="examples/settings.png" alt="Settings page" width="100%"></td>
 <td width="50%"><img src="examples/resources.png" alt="Resources page" width="100%"></td>
 </tr>
 </table>
@@ -36,8 +36,10 @@ More in [examples](examples/README.md).
 - **ASCII art** with themes (Matrix rain, wave, glitch and more), colour schemes and character sets
 - **Per screen:** a different wallpaper on each, any screen on or off, or one stretched across all
 - **Playlist:** change wallpapers on a timer, with transitions on ASCII art and stretched screens
-- **Light on resources:** pauses covered screens (GNOME), saves ASCII frames so clips are decoded once
-- **Control page** in the browser with light and dark mode, and a command line
+- **Light on resources:** pauses covered screens (GNOME), saves ASCII frames so clips are decoded once, can show a still frame, and draws on integrated graphics when there is one, or on the card you choose
+- **Settings window** (GTK) with light and dark mode, favourites, and a command line
+- **Top bar menu** (GNOME): pause, next, previous, settings
+- **Settings backups** (off until you switch them on; the last five are kept), restored from the window or with `motifwall backup`
 
 ## Requirements
 
@@ -66,8 +68,8 @@ The `.deb` installs these for you.
 | `ffmpeg` | ASCII art, thumbnails, stretching across screens |
 | `fontconfig`, `fonts-dejavu-core` | ASCII characters |
 | `libxcb1` | The wallpaper windows |
-| `zenity` | The **Choose folder…** window |
-| `xdg-utils`, `procps` | Opening the control page, finding running processes |
+| GTK 4 | The settings window |
+| `xdg-utils`, `procps` | Opening folders, finding running processes |
 | `mesa-vulkan-drivers` (recommended) | Vulkan on Intel and AMD graphics |
 | `fonts-noto-cjk` (recommended) | The Katakana character set |
 
@@ -78,7 +80,7 @@ NVIDIA cards need the NVIDIA driver.
 **1. Install the build tools.** You need these only to build the package. Get Rust from [rustup.rs](https://rustup.rs), then:
 
 ```bash
-sudo apt install build-essential libxcb1-dev
+sudo apt install build-essential libxcb1-dev libgtk-4-dev
 ```
 
 **2. Build and install**, in the project folder:
@@ -98,7 +100,7 @@ Build on the system you will run it on: a package built on a newer release may n
 gnome-extensions enable motifwall@local
 ```
 
-**5. Open MotifWall** from the app menu, or go to <http://127.0.0.1:7878>.
+**5. Open MotifWall** from the app menu.
 
 For an `.rpm` on Fedora, or for Windows, see [other systems](docs/platforms.md).
 
@@ -116,7 +118,7 @@ Log out and back in.
 
 ```bash
 gnome-extensions disable motifwall@local
-pkill -x motifd; pkill -f 'motifwall web'
+pkill -x motifd; pkill -x motifwall-gui
 sudo apt purge motifwall
 ```
 
@@ -124,23 +126,23 @@ To delete your settings and the cache too (your videos are not touched):
 
 ```bash
 rm -rf ~/.config/motifwall ~/.cache/motifwall
-rm -f ~/.config/autostart/motifwall-{daemon,web}.desktop
+rm -f ~/.config/autostart/motifwall-daemon.desktop
 ```
 
 If you installed from source with `make install` or `make extension`, run `make uninstall`.
 
 ## How to use
 
-The sidebar holds the pages, the **Wallpaper** switch, **Pause** and the light or dark theme. Above each page, pick **All screens** or one screen; what you change applies to that choice.
+The sidebar holds the pages, **Pause / Resume** and the light or dark theme. Above each page, pick one screen or **All screens** (screens that are on come first); what you change applies to that choice. The **Wallpaper** switch beside it turns that choice on or off.
 
 | Page | What you do there |
 |---|---|
 | **Now showing** | See what is on each screen, go to **Previous** or **Next**, or jump to change or customize it |
-| **Library** | **Choose folder…**, search, and click a thumbnail to apply it. **Stretch across screens** shows one picture over all of them |
-| **Customize** | **Original video** (looks, colour, effects, speed, fit) or **ASCII art** (theme, colour, characters). **Reset to defaults** undoes your changes |
+| **Library** | **Choose folder…**, search, click a thumbnail to apply it, and star it for **Favourites only**. **Stretch across screens** shows one picture over all of them |
+| **Customize** | **Original video** (looks, colour, effects, speed, fit) or **ASCII art** (theme, colour, characters). **Still picture** shows one frame. **Reset to defaults** undoes your changes |
 | **Playlist** | Change wallpapers on a timer, shuffled or not, with day and night folders. Transitions show in ASCII art, not on original video |
 | **Resources** | Processor, memory and graphics use, overall, per screen and per process |
-| **Settings** | Resource use mode, frame rate, pausing behind windows, clearing the cache and a test pattern |
+| **Settings** | Resource use mode, frame rate, pausing behind windows, graphics card (integrated or dedicated), settings backups, clearing the cache and a test pattern |
 
 The same things work from a terminal:
 
@@ -162,7 +164,7 @@ sudo apt install python3-gi gir1.2-webkit2-4.1
 
 ```bash
 make run    # terminal 1: the wallpaper daemon
-make web    # terminal 2: the control page
+make gui    # terminal 2: the settings window
 ```
 
 `make help` lists every target.

@@ -74,7 +74,7 @@ pub struct AsciiGpuContext {
     surfaces: HashMap<String, MonitorSurface>,
 }
 
-use ascii_core::drivers::{vulkan_drivers, DRIVERS};
+use ascii_core::drivers::{gpu_choice, wallpaper_drivers, GpuChoice, DRIVERS};
 
 fn make_atlas_key(ramp: &str, font_path: Option<&str>) -> String {
     format!("{}::{}", ramp, font_path.unwrap_or(""))
@@ -108,7 +108,11 @@ impl AsciiGpuContext {
                 .context("Failed to create initial wgpu surface from raw OS handles")?;
             let adapter =
                 crate::pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                    power_preference: wgpu::PowerPreference::default(),
+                    power_preference: if gpu_choice() == GpuChoice::Dedicated {
+                        wgpu::PowerPreference::HighPerformance
+                    } else {
+                        wgpu::PowerPreference::LowPower
+                    },
                     compatible_surface: Some(&surface),
                     force_fallback_adapter: false,
                 }))
@@ -120,7 +124,7 @@ impl AsciiGpuContext {
         // Every installed Vulkan driver is otherwise loaded, for cards this
         // computer does not have, at tens of megabytes. If the narrow choice
         // finds nothing, everything is tried as before.
-        let narrowed = vulkan_drivers().filter(|_| std::env::var_os(DRIVERS).is_none());
+        let narrowed = wallpaper_drivers().filter(|_| std::env::var_os(DRIVERS).is_none());
         let first = narrowed.and_then(|names| {
             std::env::set_var(DRIVERS, names);
             let found = start(wgpu::Backends::VULKAN);

@@ -2,10 +2,10 @@
 
 ## Starting at login
 
-The installed package starts `motifd` and `motifwall web` each time you log in. Nothing else to do. After installing, log out and back in once, then check:
+The installed package starts `motifd` each time you log in. Open **MotifWall** from the app menu for the settings window. Nothing else to do. After installing, log out and back in once, then check:
 
 ```bash
-pgrep -a motif                          # motifd and motifwall web
+pgrep -a motif                          # motifd
 gnome-extensions info motifwall@local   # should say ACTIVE
 ```
 
@@ -15,41 +15,37 @@ To stop it starting at login (your user only):
 
 ```bash
 mkdir -p ~/.config/autostart
-for f in motifwall-daemon motifwall-web; do
-  printf '[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n' $f > ~/.config/autostart/$f.desktop
-done
+printf '[Desktop Entry]\nType=Application\nName=motifwall-daemon\nHidden=true\n' > ~/.config/autostart/motifwall-daemon.desktop
 ```
 
 To turn it back on:
 
 ```bash
-rm ~/.config/autostart/motifwall-{daemon,web}.desktop
+rm ~/.config/autostart/motifwall-daemon.desktop
 ```
 
-Running from source (`make run`, `make web`) or `make install` does not add it to login.
+Running from source (`make run`, `make gui`) or `make install` does not add it to login.
 
-## Control page
+## The settings window
 
-Pages are listed on the left, with the wallpaper switch, **Pause** and **Light/Dark** below them. At the top of a page, pick **All screens** or one screen; changes apply to that choice. The theme follows your system until you pick one.
+Pages are listed on the left, with **Pause / Resume** and **Light/Dark** below them. At the top, pick one screen or **All screens** (screens that are on come first); changes apply to that choice, and the **Wallpaper** switch turns it on or off. The theme follows your system until you pick one.
 
 | Page | What it does |
 |---|---|
 | Now showing | What is on each screen, with **Previous**, **Next** and shortcuts to change or customize it |
-| Library | Click a thumbnail to apply it; search; stretch across screens |
-| Customize | Original video or ASCII art, then only that mode's options |
+| Library | Click a thumbnail to apply it; search; stretch across screens; star files and show **Favourites only** |
+| Customize | Original video or ASCII art, then only that mode's options; **Still picture** and fit |
 | Playlist | Change wallpapers on a timer, with transitions. **Never** leaves changing to **Next** and **Previous** (`--interval 0`) |
 | Resources | Live CPU, RAM, GPU, video memory, decoding, encoding and frames per second, overall and per screen |
-| Settings | Frame rate, pausing behind windows, decoding, clearing the cache, demo pattern |
+| Settings | Resource use, graphics card, frame rate, pausing behind windows, backups, clearing the cache, demo pattern |
 
-**Choose folder…** opens the desktop's folder window (needs `zenity`). You can also type a path and press Enter, or go up and into subfolders.
-
-The app menu entry opens the page in its own window if Chrome, Chromium, Brave or Edge is installed.
+**Choose folder…** opens the desktop's folder window. You can also type a path and press Enter, or go up and into subfolders.
 
 Readable text: **Detailed** characters at size 10 to 14.
 
 ## Stretching across screens
 
-Turn on **Stretch one picture across screens** in Library, then click a wallpaper. It applies to all screens, whichever screen is picked.
+Turn on **Stretch across screens** in Library, then click a wallpaper. It applies to all screens, whichever screen is picked.
 
 - **Customize → Fit to screen** decides how it fits. **Fill** covers the screens and cuts off what does not fit: two screens side by side are very wide, so a 16:9 picture loses about half its height. **Fit** shows all of it, with black bars.
 - Screens of different physical size or resolution may not line up exactly at the join.
@@ -59,7 +55,7 @@ Clicking a wallpaper with the switch off returns to separate screens.
 
 ## Turning screens off
 
-Pick a screen (or **All screens**) at the top, then use the **Wallpaper on …** switch beside it. An off screen shows the normal desktop wallpaper. From a terminal: `motifwall off --monitor HDMI-1`, `motifwall on`.
+Pick a screen (or **All screens**) at the top, then use the **Wallpaper** switch beside it. An off screen shows the normal desktop wallpaper. From a terminal: `motifwall off --monitor HDMI-1`, `motifwall on`.
 
 ## Command line
 
@@ -90,13 +86,14 @@ MotifWall saves thumbnails and decoded ASCII frames in `~/.cache/motifwall` (fra
 
 ## Video or ASCII, themes and resources
 
-On the page: **Customize** (mode and animated theme, per screen) and **Settings → Resource use** (all screens).
+In the window: **Customize** (mode and animated theme, per screen) and **Settings → Resource use** (all screens).
 
 ```bash
 motifwall style --render video          # the video or picture itself
 motifwall style --render ascii
 motifwall style --effect rain           # none, rain, wave, glitch, shimmer, scan
 motifwall performance gpu-ram           # balanced, gpu-disk, gpu, cpu-ram, gpu-ram, all
+motifwall gpu dedicated                # auto, integrated, dedicated
 ```
 
 Pictures work like videos; animated themes also move on them. See [performance](performance.md).
@@ -146,3 +143,11 @@ Pictures: `png`, `jpg`, `jpeg`, `webp`, `bmp`. Web pages: `html`, `htm`
 (shown on each screen, not stretched).
 
 A playlist takes the files directly in its folders, not in subfolders.
+
+## Backups, stills and pausing
+
+- Automatic backups are off at first. Switch them on under **Settings → Backups**, or with `motifwall backup on`. A copy of the old settings is then kept when they change, at most one every five minutes, and the last five are kept, in `~/.config/motifwall/backups`. The same page restores one or makes one now; from a terminal, `motifwall backup list`, `motifwall backup now` and `motifwall backup restore NAME`.
+- **Customize → Still picture** (`motifwall style --still on`) shows one frame of a video and decodes nothing.
+- Half a minute after every screen is paused or off, the engine frees its saved frames from memory; resuming reads them again.
+- On GNOME, a screen counts as covered when windows hide 90% of it. The top bar menu pauses and skips wallpapers.
+- With integrated graphics present the wallpaper is drawn there. To use the other card, choose it under Settings › Graphics card, run `motifwall gpu dedicated`, or set `MOTIFWALL_GPU=discrete`.

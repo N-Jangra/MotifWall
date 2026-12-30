@@ -30,6 +30,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+/// A video hidden or paused for this long gives up its decoder and cached clip.
+const RELEASE_AFTER: Duration = Duration::from_secs(30);
+
 struct DaemonArgs {
     config_path: PathBuf,
     backend_pref: BackendPreference,
@@ -44,7 +47,7 @@ fn parse_args() -> Result<DaemonArgs> {
         match arg.as_str() {
             "-h" | "--help" => {
                 println!(
-                    "motifd v0.5 — MotifWall Headless Multi-Monitor Wallpaper Daemon\n\n\
+                    "motifd v0.6 — MotifWall Headless Multi-Monitor Wallpaper Daemon\n\n\
                      USAGE:\n  motifd [OPTIONS]\n\n\
                      OPTIONS:\n  \
                      --config <FILE>     Path to config.toml (default: {})\n  \
@@ -198,6 +201,7 @@ impl DaemonState {
         SourceOptions {
             fps: settings.fps_cap,
             plain: settings.plain_video,
+            still: settings.still,
             performance: self.config.performance,
         }
     }
@@ -219,7 +223,7 @@ impl DaemonState {
         };
         // A web page can only be shown by itself: not as characters, not stretched.
         let web = ascii_media::video::is_web(Path::new(path));
-        if !web && (!settings.plain_video || self.config.layout == LayoutMode::Span || !external::available()) {
+        if !web && (!settings.plain_video || settings.still || self.config.layout == LayoutMode::Span || !external::available()) {
             return None;
         }
         Some(ExternalSpec {
@@ -319,6 +323,14 @@ impl DaemonState {
     }
 
     fn sync_all(&mut self) {
+        // Another card: the renderer and the players start again on it.
+        if ascii_core::drivers::saved_gpu_choice() != self.config.gpu {
+            ascii_core::drivers::set_gpu_choice(self.config.gpu);
+            self.gpu = None;
+            self.players.clear();
+            self.failed_players.clear();
+            self.media_pool.retain_only(&HashSet::new());
+        }
         let monitors = self.backend.monitors().to_vec();
         let bounds = self.backend.virtual_bounds();
         let mut active_source_keys: HashSet<String> = HashSet::new();
@@ -637,6 +649,8 @@ impl DaemonState {
             transition_secs: self.config.playlist.transition_secs,
             pause_on_maximized: self.config.smart_pause.pause_on_maximized,
             performance: self.config.performance,
+            gpu: self.config.gpu,
+            backups: self.config.backups,
             config_path: self.config_path.to_string_lossy().to_string(),
             active_decoders: self.media_pool.active_decoder_count(),
             proxy: self.media_pool.cache_stats(&self.config.proxy),
@@ -644,7 +658,26 @@ impl DaemonState {
         }
     }
 
+    /// Runs a request, keeping a copy of the old settings if it changed them
+    /// and backups are switched on.
     fn handle_ipc(&mut self, req: IpcRequest) -> IpcResponse {
+        // A reload takes up a file that something else already wrote.
+        let before = match req {
+            IpcRequest::GetStatus | IpcRequest::ListMonitors | IpcRequest::Stats | IpcRequest::ReloadConfig => None,
+            _ => std::fs::read(&self.config_path).ok(),
+        };
+        let response = self.answer(req);
+        if let Some(before) = before.filter(|_| self.config.backups) {
+            if std::fs::read(&self.config_path).is_ok_and(|now| now != before) {
+                if let Err(e) = ascii_core::backup::keep(&self.config_path, &before, ascii_core::backup::GAP) {
+                    warn!("Could not back up the settings: {e}");
+                }
+            }
+        }
+        response
+    }
+
+    fn answer(&mut self, req: IpcRequest) -> IpcResponse {
         match req {
             IpcRequest::GetStatus | IpcRequest::ListMonitors => {
                 IpcResponse::Status(self.build_status())
@@ -972,6 +1005,21 @@ impl DaemonState {
                     message: format!("Performance mode: {}", mode.label()),
                 }
             }
+            IpcRequest::SetGpu { gpu } => {
+                self.config.gpu = gpu;
+                self.sync_all();
+                self.persist_config();
+                IpcResponse::Ok {
+                    message: format!("Graphics card: {}", gpu.label()),
+                }
+            }
+            IpcRequest::SetBackups { on } => {
+                self.config.backups = on;
+                self.persist_config();
+                IpcResponse::Ok {
+                    message: format!("Automatic backups: {}", if on { "on" } else { "off" }),
+                }
+            }
             IpcRequest::Stats => IpcResponse::Stats(self.stats()),
             IpcRequest::ProxyStatus => {
                 IpcResponse::Proxy(self.media_pool.cache_stats(&self.config.proxy))
@@ -1125,7 +1173,7 @@ fn run() -> Result<()> {
     let running = AtomicBool::new(true);
 
     info!(
-        "motifd v0.5 ready across {} monitor(s) [{} layout | smart-pause: {} | frame cache: {}].",
+        "motifd v0.6 ready across {} monitor(s) [{} layout | smart-pause: {} | frame cache: {}].",
         state.backend.monitors().len(),
         state.config.layout.label(),
         state.config.smart_pause.rule.label(),
@@ -1135,6 +1183,7 @@ fn run() -> Result<()> {
     let start_time = Instant::now();
     let mut last_hot_check = Instant::now();
     let mut last_animated: HashMap<String, Instant> = HashMap::new();
+    let mut paused_since: HashMap<String, Instant> = HashMap::new();
 
     while running.load(Ordering::Relaxed) && !state.shutdown_requested {
         // 1. Service any pending CLI / UI IPC commands
@@ -1275,11 +1324,17 @@ fn run() -> Result<()> {
             continue;
         }
 
+        paused_since.retain(|key, _| source_users.contains_key(key));
         let mut any_active_animated = !state.transitions.is_empty();
         let mut min_interval_ms = 33u64;
 
         for (key, users) in &source_users {
             let all_paused = users.iter().all(|(_, paused)| *paused);
+            if !all_paused {
+                paused_since.remove(key);
+            } else if paused_since.entry(key.clone()).or_insert_with(Instant::now).elapsed() >= RELEASE_AFTER {
+                state.media_pool.suspend(key);
+            }
             if !all_paused && !state.media_pool.is_static(key) {
                 any_active_animated = true;
             }
